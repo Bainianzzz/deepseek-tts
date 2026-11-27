@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-[![skills.sh](https://skills.sh/b/Bainianzzz/deepseek-tts)](https://skills.sh/Bainianzzz/deepseek-tts)
+[![skills.sh](https://skills.sh/b/Bainianzzz/deepseek-tts)](https://www.skills.sh/bainianzzz/deepseek-tts/deepseek-tts)
 
 An agent skill for [DeepSeek TTS](https://api-docs.deepseek.com/guides/tts): turn text into natural speech. You do not pick a language — the server detects it from the text (Mandarin, Cantonese, English, Japanese, Korean, Malay, Arabic, Indonesian, Thai, Vietnamese).
 
