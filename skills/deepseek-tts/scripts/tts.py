@@ -16,7 +16,6 @@ import http.client
 import json
 import os
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -35,15 +34,16 @@ def fail(msg: str, code: int = 1) -> NoReturn:
 
 def error_detail(raw: bytes) -> str:
     """Flatten an error response into one line, preferring error.code / error.message."""
-    body = raw[:500].decode("utf-8", "replace").strip()
+    body = raw.decode("utf-8", "replace").strip()
     try:
-        err = json.loads(body).get("error") or {}
+        err = json.loads(body).get("error")
     except (ValueError, AttributeError):
-        return body
-    code = err.get("code") or ""
-    msg = err.get("message") or ""
-    parts = [p for p in (code, msg) if p]
-    return " — ".join(parts) or body
+        err = None
+    if isinstance(err, dict):
+        parts = [str(err[k]) for k in ("code", "message") if err.get(k)]
+        if parts:
+            body = " — ".join(parts)
+    return body[:500]
 
 
 def pick_format(out_path: str) -> str:
@@ -56,65 +56,49 @@ def read_text(arg: str) -> str:
 
 
 def synthesize(text: str, voice: str, fmt: str, api_key: str) -> bytes:
-    payload = json.dumps(
-        {"text": text, "voice_id": voice, "format": fmt},
-        ensure_ascii=False,
-    ).encode("utf-8")
-
-    last_err = ""
+    req = urllib.request.Request(
+        API_URL,
+        data=json.dumps(
+            {"text": text, "voice_id": voice, "format": fmt},
+            ensure_ascii=False,
+        ).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json; charset=utf-8",
+        },
+    )
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        req = urllib.request.Request(
-            API_URL,
-            data=payload,
-            method="POST",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json; charset=utf-8",
-                "Accept": "audio/wav, audio/pcm, */*",
-            },
-        )
+        err = ""  # 非空表示本次失败且可重试
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
                 audio = resp.read()
+            if audio:
+                return audio
+            err = "got 0 bytes of audio"
         except urllib.error.HTTPError as e:
-            detail = error_detail(e.read())
-            if e.code in RETRY_CODES and attempt < MAX_ATTEMPTS:
-                last_err = f"HTTP {e.code} {detail}".strip()
-                print(f"retry {attempt}/{MAX_ATTEMPTS - 1}: {last_err}", file=sys.stderr)
-                time.sleep(2 * attempt)
-                continue
+            detail = f"HTTP {e.code} {error_detail(e.read())}".strip()
             if e.code == 400:
                 fail(
                     "HTTP 400 request rejected: empty text / failed content moderation / "
                     "invalid parameter; fix the text or voice_id, don't resend as-is\n" + detail
                 )
-            if e.code in RETRY_CODES:
-                fail(f"HTTP {e.code} (retried {MAX_ATTEMPTS} times)\n{detail}")
-            fail(f"HTTP {e.code}\n{detail}")
-        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as e:
-            # 连接失败/超时/响应中途断开：整段视为失败，不交付半截音频。
-            if attempt < MAX_ATTEMPTS:
-                last_err = str(e)
-                print(f"retry {attempt}/{MAX_ATTEMPTS - 1}: {last_err}", file=sys.stderr)
-                time.sleep(2 * attempt)
-                continue
-            fail(f"request failed (retried {MAX_ATTEMPTS} times): {e}")
+            if e.code not in RETRY_CODES:
+                fail(detail)
+            err = detail
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as e:
+            # 连接失败/超时/响应中途断开：整段重试，不交付半截音频。
+            err = str(e)
 
-        if not audio:
-            last_err = "got 0 bytes of audio"
-            if attempt < MAX_ATTEMPTS:
-                print(f"retry {attempt}/{MAX_ATTEMPTS - 1}: {last_err}", file=sys.stderr)
-                time.sleep(2 * attempt)
-                continue
-            fail("got 0 bytes of audio (treated as failure)")
-        return audio
-
-    fail(f"synthesis failed: {last_err}")
+        if attempt == MAX_ATTEMPTS:
+            fail(f"synthesis failed after {MAX_ATTEMPTS} attempts: {err}")
+        print(f"retry {attempt}/{MAX_ATTEMPTS - 1}: {err}", file=sys.stderr)
+        time.sleep(2 * attempt)
     raise AssertionError("unreachable")
 
 
-def main(argv: list) -> int:
-    if len(argv) < 3:
+def main(argv: list[str]) -> int:
+    if not 3 <= len(argv) <= 4:
         print("usage: tts.py <text|-> <output file> [voice_id]", file=sys.stderr)
         return 2
 
@@ -138,15 +122,11 @@ def main(argv: list) -> int:
 
     audio = synthesize(text, voice, fmt, api_key)
 
-    # 先写同目录临时文件再原子改名，避免留下半截文件。
-    fd, tmp_path = tempfile.mkstemp(dir=out_dir)
+    # 先写同目录临时文件再原子改名，避免留下半截文件。open() 的权限天然遵守 umask。
+    tmp_path = out_path + ".tmp"
     try:
-        with os.fdopen(fd, "wb") as f:
+        with open(tmp_path, "wb") as f:
             f.write(audio)
-        # mkstemp 建的是 0600，这里按 umask 放宽到普通文件权限。
-        mask = os.umask(0)
-        os.umask(mask)
-        os.chmod(tmp_path, 0o666 & ~mask)
         os.replace(tmp_path, out_path)
     except BaseException:
         try:
