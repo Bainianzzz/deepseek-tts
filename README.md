@@ -1,44 +1,46 @@
 # deepseek-tts skill
 
-[English](README.en.md) | 中文
+English | [中文](README.zh.md)
 
-[DeepSeek TTS](https://api-docs.deepseek.com/zh-cn/guides/tts) 的 Agent Skill：把文字转成自然语音。语种不用指定，服务端按文本自动识别（普通话、粤语、英语、日语、韩语、马来语、阿拉伯语、印尼语、泰语、越南语）。
+[![skills.sh](https://skills.sh/b/Bainianzzz/deepseek-tts)](https://skills.sh/Bainianzzz/deepseek-tts)
 
-本 Skill 只做一件事：给定文本，产出一个可直接播放的音频文件。默认 `voice_id=stella`（海星，女声）、`format=wav`、`filter_markdown=true`（朗读前自动去掉 Markdown），不需要向用户询问参数。
+An agent skill for [DeepSeek TTS](https://api-docs.deepseek.com/guides/tts): turn text into natural speech. You do not pick a language — the server detects it from the text (Mandarin, Cantonese, English, Japanese, Korean, Malay, Arabic, Indonesian, Thai, Vietnamese).
 
-## 安装
+The skill does one thing: given text, produce an audio file you can play right away. Defaults are `voice_id=stella` (female), `format=wav`, `filter_markdown=true` (Markdown is stripped before reading) — ready to use as-is.
 
-如果你正在使用 Claude Code、Codex 等 coding agent，直接将下面这段话发给它即可自动完成安装：
+## Install
+
+If you are using Claude Code, Codex, or another coding agent, send it this message and it will install the skill for you:
 
 ```text
 Fetch the installation guide and follow it: https://raw.githubusercontent.com/Bainianzzz/deepseek-tts/main/README.md
 ```
 
-手动安装推荐使用全局安装方式：
+For a manual install, the global option is recommended:
 
 ```bash
 npx skills add Bainianzzz/deepseek-tts -g -y
 ```
 
-然后准备 API Key（使用环境变量，如果没有则请求用户提供）：
+Then provide the API key (through the environment; ask the user for it if it is missing):
 
 ```bash
-export DEEPSEEK_API_KEY=sk-...      # 加到 ~/.zshrc 或 ~/.bashrc
+export DEEPSEEK_API_KEY=sk-...      # add to ~/.zshrc or ~/.bashrc
 ```
 
-自检：
+Self-check:
 
 ```bash
-python3 ~/.agents/skills/deepseek-tts/scripts/tts.py "你好，我是 DeepSeek。" /tmp/speech.wav
+python3 ~/.agents/skills/deepseek-tts/scripts/tts.py "Hello, this is DeepSeek." /tmp/speech.wav
 ```
 
-后续如果本 Skill 有更新，执行：
+To pick up later updates to this skill:
 
 ```bash
 npx skills update deepseek-tts -g -y
 ```
 
-## 内容
+## Contents
 
 ```text
 skills/
@@ -48,18 +50,18 @@ skills/
         └── tts.py
 ```
 
-| 文件                 | 作用                                                                                                                  |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `SKILL.md`           | 入口：默认参数表、三段流程（确认文本 / 合成 / 交付，均带完成判据）、裸 `curl` 等价调用、格式转换、错误码处理           |
-| `scripts/tts.py`     | 整段合成脚本（Python 3 标准库，无第三方依赖）：`json` 编码免手写转义、按输出后缀选 `wav`/`pcm`、503/504/429 退避重试 3 次、0 字节与中途断流均视为失败、原子写入，支持 `-` 读 stdin |
+| File             | Purpose                                                                                                                                                                                                                                        |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SKILL.md`       | Entry point: default parameter table, three steps (confirm text / synthesize / deliver, each with a completion criterion), the raw `curl` equivalent, format conversion, error-code handling                                               |
+| `scripts/tts.py` | Single-request synthesis script (Python 3 standard library, no third-party deps): `json` encoding instead of hand-written escaping, format picked from the output suffix, backoff retries on 503/504/429, 0-byte and truncated responses treated as failure, atomic write, `-` reads stdin |
 
-## 已知限制
+## Limitations
 
-- 单次请求最多 30 分钟音频、10,000 计费字符、请求体 ≤ 64 KiB；超长文本需按段落切分后拼接。
-- 不支持语速调节，不支持中断续传。
-- 依赖 `python3`（3.8+，只用标准库，无需 `pip install`）；音频后处理（mp3 转换、pcm 转 wav）需要 `ffmpeg`。
+- One request covers at most 30 minutes of audio, 10,000 billed characters, and a 64 KiB body; longer text must be split into paragraphs and the segments joined afterwards.
+- No speaking-rate control, no resume after interruption.
+- Requires `python3` (3.8+, standard library only, no `pip install`); audio post-processing (mp3 conversion, pcm to wav) requires `ffmpeg`.
 
-## 许可证
+## License
 
 [MIT License](LICENSE).
 
