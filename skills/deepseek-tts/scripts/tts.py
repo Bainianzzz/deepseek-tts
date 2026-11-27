@@ -5,6 +5,7 @@ Usage: tts.py <text|-> <output file> [voice_id]
 
 - voice_id defaults to stella (female)
 - output format inferred from the output suffix: .pcm/.raw -> pcm, otherwise wav
+- filter_markdown is always sent as true, so the server strips Markdown before reading
 - text "-" means read from stdin
 - requires the DEEPSEEK_API_KEY environment variable
 
@@ -59,7 +60,7 @@ def synthesize(text: str, voice: str, fmt: str, api_key: str) -> bytes:
     req = urllib.request.Request(
         API_URL,
         data=json.dumps(
-            {"text": text, "voice_id": voice, "format": fmt},
+            {"text": text, "voice_id": voice, "format": fmt, "filter_markdown": True},
             ensure_ascii=False,
         ).encode("utf-8"),
         method="POST",
